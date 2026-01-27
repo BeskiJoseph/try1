@@ -26,12 +26,16 @@ service cloud.firestore {
 
     // --- Users Collection ---
     match /users/{userId} {
+      // User documents are world-readable (public profiles).
       allow read: if true;
+
+      // Only the authenticated user can create their own profile document.
       allow create: if isOwner(userId);
-      
-      // Update: Owner can edit profile OR anyone can update 'subscribers' count (for following)
-      // DEBUG: Relaxed to isolate issue
-      allow update: if isAuthenticated();
+
+      // Only the owner can update their own profile.
+      // Any cross-user mutation of counters (followers, contents, etc.)
+      // must happen through controlled sub-collections and transactions below.
+      allow update: if isOwner(userId);
 
       // Followers: User B adds themselves as follower to User A
       match /followers/{followerId} {
