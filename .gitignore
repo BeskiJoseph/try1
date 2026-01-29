@@ -33,6 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Firebase Functions (Node)
+/functions/node_modules/
+/functions/.env
+/functions/.runtimeconfig.json
+
 # Symbolication related
 app.*.symbols
 
