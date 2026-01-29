@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default: Deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    // Existing rules for posts, users, etc. should be preserved or merged.
+    // Assuming this file is specifically for the NEW rules requested.
+    // If there is an existing firestore.rules, we should append to it.
+    
+    // OTP Collection: Backend ONLY. No client access.
+    match /email_otps/{email} {
+      allow read, write: if false; 
+    }
+
+    // Verified Emails: 
+    // Clients might need to read this to check if email is verified.
+    match /verified_emails/{email} {
+      allow read: if request.auth != null; // Or strictly backend check
+      allow write: if false;
+    }
+  }
+}

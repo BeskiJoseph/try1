@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/signup_data.dart';
-import 'signup_personal.dart';
+import 'signup_dob.dart';
 
 class SignupUsernameScreen extends StatelessWidget {
   final SignupData data;
@@ -51,7 +51,7 @@ class SignupUsernameScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => SignupPersonalScreen(data:data),
+                      builder: (_) => SignupDobScreen(data:data),
                     ),
                   );
                 },

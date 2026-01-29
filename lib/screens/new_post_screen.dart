@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/auth_service.dart';
-import '../services/supabase_service.dart';
+import '../services/media_upload_service.dart';
 import '../services/firestore_service.dart';
 import '../services/geocoding_service.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:geolocator/geolocator.dart';
+import 'dart:io';
 
 class NewPostScreen extends StatefulWidget {
   const NewPostScreen({super.key});
@@ -21,6 +24,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
   final TextEditingController _bodyController = TextEditingController();
   String _category = 'General';
   Uint8List? _mediaBytes;
+  Uint8List? _thumbnailBytes;
   String? _mediaExtension;
   String _mediaType = 'image';
   bool _isSubmitting = false;
@@ -87,8 +91,29 @@ class _NewPostScreenState extends State<NewPostScreen> {
   Future<void> _processMedia(XFile? file, String type, String extension) async {
     if (file == null) return;
     final bytes = await file.readAsBytes();
+    
+    Uint8List? thumbnailData;
+    if (type == 'video') {
+      try {
+        final tempDir = await getTemporaryDirectory();
+        final path = await VideoThumbnail.thumbnailFile(
+          video: file.path,
+          thumbnailPath: tempDir.path,
+          imageFormat: ImageFormat.JPEG,
+          maxHeight: 640, 
+          quality: 75,
+        );
+        if (path != null) {
+          thumbnailData = await File(path).readAsBytes();
+        }
+      } catch (e) {
+        debugPrint('Error generating thumbnail: $e');
+      }
+    }
+
     setState(() {
       _mediaBytes = bytes;
+      _thumbnailBytes = thumbnailData;
       _mediaType = type;
       _mediaExtension = extension;
     });
@@ -162,22 +187,38 @@ class _NewPostScreenState extends State<NewPostScreen> {
       }
 
       String? mediaUrl;
+      String? thumbnailUrl;
 
       if (_mediaBytes != null) {
-        mediaUrl = await SupabaseService.uploadPostMedia(
-          postId: user.uid, // Note: This uses user ID as prefix, ideally unique post ID. 
-                            // But createPost generates ID internally. 
-                            // SupabaseService.uploadPostMedia needs to be checked if it overwrites.
-                            // For now assuming it returns unique URL.
+        mediaUrl = await MediaUploadService.uploadPostMedia(
+          postId: user.uid, // Backend can still generate its own final key/name.
           data: _mediaBytes!,
           fileExtension: _mediaExtension ?? 'jpg',
           mediaType: _mediaType,
         );
+
+        if (_mediaType == 'video' && _thumbnailBytes != null) {
+             thumbnailUrl = await MediaUploadService.uploadPostMedia(
+                postId: user.uid,
+                data: _thumbnailBytes!,
+                fileExtension: 'jpg',
+                mediaType: 'image', // Treat thumbnail as image
+             );
+        }
+      }
+
+      String? authorProfileImage = user.photoURL;
+      
+      // Fallback: If auth photo is null (rare but possible), fetch from Firestore profile
+      if (authorProfileImage == null) {
+        final userProfile = await FirestoreService.getUserProfile(user.uid);
+        authorProfileImage = userProfile?.profileImageUrl;
       }
 
       await FirestoreService.createPost(
         authorId: user.uid,
         authorName: user.displayName ?? user.email ?? 'Creator',
+        authorProfileImage: authorProfileImage,
         title: _titleController.text.trim(),
         body: _bodyController.text.trim(),
         scope: 'local', // Deprecated but required by legacy code if accessed
@@ -188,6 +229,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
         category: _category,
         mediaUrl: mediaUrl,
         mediaType: _mediaType,
+        thumbnailUrl: thumbnailUrl,
       );
 
       if (mounted) {

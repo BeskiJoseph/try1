@@ -24,6 +24,26 @@ service cloud.firestore {
        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
+    function isString(x) {
+      return x is string;
+    }
+
+    function isNullableString(x) {
+      return x == null || x is string;
+    }
+
+    function nonEmptyString(x, maxLen) {
+      return isString(x) && x.size() > 0 && x.size() <= maxLen;
+    }
+
+    function nullableStringMax(x, maxLen) {
+      return x == null || (isString(x) && x.size() <= maxLen);
+    }
+
+    function isNonNegativeInt(x) {
+      return x is int && x >= 0;
+    }
+
     // --- Users Collection ---
     match /users/{userId} {
       // User documents are world-readable (public profiles).
@@ -32,46 +52,100 @@ service cloud.firestore {
       // Only the authenticated user can create their own profile document.
       allow create: if isOwner(userId);
 
-      // Only the owner can update their own profile.
-      // Any cross-user mutation of counters (followers, contents, etc.)
-      // must happen through controlled sub-collections and transactions below.
-      allow update: if isOwner(userId);
+      // Only owner can update limited profile fields.
+      // NOTE: counters (subscribers/contents) are server-maintained (Cloud Functions/Admin).
+      allow update: if isOwner(userId)
+        && isOnlyChanges(['username', 'about', 'profileImageUrl'])
+        && nonEmptyString(request.resource.data.username, 40)
+        && nullableStringMax(request.resource.data.about, 500)
+        && isNullableString(request.resource.data.profileImageUrl)
+        && request.resource.data.subscribers == resource.data.subscribers
+        && request.resource.data.contents == resource.data.contents;
 
       // Followers: User B adds themselves as follower to User A
       match /followers/{followerId} {
         allow read: if true;
-        allow write: if isOwner(followerId);
+        allow create: if isOwner(followerId);
+        allow delete: if isOwner(followerId);
+        allow update: if false;
       }
       
       // Following: User A adds User B to their following list
       match /following/{followingId} {
         allow read: if true;
-        allow write: if isOwner(userId);
+        allow create: if isOwner(userId);
+        allow delete: if isOwner(userId);
+        allow update: if false;
       }
     }
 
     // --- Posts Collection ---
     match /posts/{postId} {
       allow read: if true;
-      allow create: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && nonEmptyString(request.resource.data.title, 120)
+        && nonEmptyString(request.resource.data.body, 5000)
+        && nonEmptyString(request.resource.data.scope, 20)
+        && nonEmptyString(request.resource.data.mediaType, 10)
+        && (request.resource.data.mediaUrl == null || request.resource.data.mediaUrl is string)
+        && request.resource.data.createdAt == request.time
+        && isNonNegativeInt(request.resource.data.likeCount)
+        && request.resource.data.likeCount == 0
+        && isNonNegativeInt(request.resource.data.commentCount)
+        && request.resource.data.commentCount == 0
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && isNullableString(request.resource.data.city)
+        && isNullableString(request.resource.data.country)
+        && nonEmptyString(request.resource.data.category, 40);
       
-      // Update: Author can edit entire post OR anyone can update 'likeCount'/'commentCount'
-      allow update: if (isAuthenticated() && resource.data.authorId == request.auth.uid) 
-                    || (isAuthenticated() && isOnlyChanges(['likeCount', 'commentCount']));
+      // Only the author can update post content fields.
+      // NOTE: counters are server-maintained (Cloud Functions/Admin).
+      allow update: if isAuthenticated()
+        && resource.data.authorId == request.auth.uid
+        && isOnlyChanges([
+          'title', 'body', 'mediaUrl', 'mediaType',
+          'scope', 'latitude', 'longitude', 'city', 'country', 'category'
+        ])
+        && nonEmptyString(request.resource.data.title, 120)
+        && nonEmptyString(request.resource.data.body, 5000)
+        && nonEmptyString(request.resource.data.mediaType, 10)
+        && (request.resource.data.mediaUrl == null || request.resource.data.mediaUrl is string)
+        && nonEmptyString(request.resource.data.scope, 20)
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && isNullableString(request.resource.data.city)
+        && isNullableString(request.resource.data.country)
+        && nonEmptyString(request.resource.data.category, 40)
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.likeCount == resource.data.likeCount
+        && request.resource.data.commentCount == resource.data.commentCount;
                     
       allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
 
       // Likes: stored as /posts/POST_ID/likes/USER_ID
       match /likes/{userId} {
          allow read: if true;
-         allow write: if isOwner(userId);
+         allow create: if isOwner(userId);
+         allow delete: if isOwner(userId);
+         allow update: if false;
       }
 
       // Comments: stored as /posts/POST_ID/comments/COMMENT_ID
       match /comments/{commentId} {
          allow read: if true;
-         allow create: if isAuthenticated();
-         // Only author of the comment or author of the post usually can delete (simplified here to author of comment)
+         allow create: if isAuthenticated()
+           && request.resource.data.postId == postId
+           && request.resource.data.authorId == request.auth.uid
+           && nonEmptyString(request.resource.data.authorName, 80)
+           && nullableStringMax(request.resource.data.authorProfileImage, 500)
+           && nonEmptyString(request.resource.data.text, 2000)
+           && request.resource.data.createdAt == request.time;
+
+         allow update: if false;
+         // Only author of the comment can delete (simplified).
          allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
       }
     }

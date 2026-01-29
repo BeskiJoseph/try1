@@ -4,6 +4,7 @@ import '../models/post.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../screens/post_detail_screen.dart';
+import '../utils/proxy_helper.dart';
 
 class PostCard extends StatefulWidget {
   final Post post;
@@ -120,21 +121,29 @@ class _PostCardState extends State<PostCard> {
                     width: 40, 
                     height: 40,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF4C5EFF), // Spec: #4C5EFF
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4C5EFF), // Spec: #4C5EFF
                       shape: BoxShape.circle,
+                      image: widget.post.authorProfileImage != null
+                          ? DecorationImage(
+                              image: NetworkImage(ProxyHelper.getUrl(widget.post.authorProfileImage!)),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
                     ),
-                    child: Text(
-                      widget.post.authorName.isNotEmpty
-                          ? widget.post.authorName[0].toUpperCase()
-                          : '?',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600, // Spec: 600
-                        fontSize: 18, // Spec: 18px
-                        fontFamily: 'Inter',
-                      ),
-                    ),
+                    child: widget.post.authorProfileImage == null
+                        ? Text(
+                            widget.post.authorName.isNotEmpty
+                                ? widget.post.authorName[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600, // Spec: 600
+                              fontSize: 18, // Spec: 18px
+                              fontFamily: 'Inter',
+                            ),
+                          )
+                        : null,
                   ),
                   const SizedBox(width: 12), // Spacing not strictly specified but standard
                   Expanded(
@@ -200,18 +209,25 @@ class _PostCardState extends State<PostCard> {
                   borderRadius: BorderRadius.circular(14), // Spec: 14px
                   child: AspectRatio(
                     aspectRatio: 16 / 9, // Spec: 16:9
-                    child: Image.network(
-                      widget.post.mediaUrl!,
-                      fit: BoxFit.cover, // Spec: Cover
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: Colors.grey.shade100,
-                        alignment: Alignment.center,
-                        child: Icon(Icons.broken_image, 
-                          color: Colors.grey.shade300, 
-                          size: 50
-                        ),
-                      ),
-                    ),
+                    child: (widget.post.mediaType == 'video' && widget.post.thumbnailUrl == null)
+                        ? Container(
+                            color: Colors.black12,
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.play_circle_fill,
+                                color: Colors.white, size: 50),
+                          )
+                        : Image.network(
+                            ProxyHelper.getUrl(widget.post.thumbnailUrl ?? widget.post.mediaUrl!),
+                            fit: BoxFit.cover, // Spec: Cover
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              color: Colors.grey.shade100,
+                              alignment: Alignment.center,
+                              child: Icon(Icons.broken_image, 
+                                color: Colors.grey.shade300, 
+                                size: 50
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ],

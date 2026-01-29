@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../widgets/primary_button.dart';
 import '../../models/signup_data.dart';
-import 'signup_location.dart';
+import 'signup_profile.dart';
 
 class SignupDobScreen extends StatefulWidget {
   final SignupData data;
@@ -66,7 +66,7 @@ class _SignupDobScreenState extends State<SignupDobScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SignupLocationScreen(data: widget.data),
+        builder: (_) => SignupProfileScreen(data: widget.data),
       ),
     );
   },

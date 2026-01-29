@@ -8,6 +8,7 @@ import 'welcome_screen.dart';
 import '../widgets/post_card.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/geocoding_service.dart';
+import '../utils/proxy_helper.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -226,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   CircleAvatar(
                     radius: 30,
                     backgroundImage: profile?.profileImageUrl != null
-                        ? NetworkImage(profile!.profileImageUrl!)
+                        ? NetworkImage(ProxyHelper.getUrl(profile!.profileImageUrl!))
                         : null,
                     child: profile?.profileImageUrl == null
                         ? Text(
@@ -423,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     CircleAvatar(
                       radius: 40,
                       backgroundImage: profile?.profileImageUrl != null
-                          ? NetworkImage(profile!.profileImageUrl!)
+                          ? NetworkImage(ProxyHelper.getUrl(profile!.profileImageUrl!))
                           : null,
                       child: profile?.profileImageUrl == null
                           ? Text(

@@ -135,6 +135,37 @@ class FirestoreService {
     await _db.collection('users').doc(userId).update(data);
   }
 
+  // Sync Google User Data (Idempotent)
+  static Future<void> syncGoogleUser(User user) async {
+    final userDoc = _db.collection('users').doc(user.uid);
+    final snapshot = await userDoc.get();
+
+    if (!snapshot.exists) {
+      // Create new profile
+      final profile = UserProfile(
+        id: user.uid,
+        email: user.email ?? '',
+        username: user.displayName ?? 'User',
+        firstName: null,
+        lastName: null,
+        location: null,
+        dob: null,
+        phone: null,
+        gender: null,
+        about: null,
+        profileImageUrl: user.photoURL,
+        subscribers: 0,
+        contents: 0,
+      );
+      await userDoc.set(profile.toMap());
+    } else {
+      // Update existing profile photo if changed (optional, but good for sync)
+      if (user.photoURL != null) {
+        await userDoc.update({'profileImageUrl': user.photoURL});
+      }
+    }
+  }
+
   static Future<void> incrementContentCount(String userId) async {
     final userRef = _db.collection('users').doc(userId);
     await _db.runTransaction((transaction) async {
@@ -223,29 +254,31 @@ class FirestoreService {
     
     String? mediaUrl,
     String mediaType = 'image',
+    String? thumbnailUrl,
+    String? authorProfileImage,
   }) async {
     final ref = _db.collection('posts').doc();
-    final post = Post(
-      id: ref.id,
-      authorId: authorId,
-      authorName: authorName,
-      title: title,
-      body: body,
-      scope: scope,
-      mediaUrl: mediaUrl,
-      mediaType: mediaType,
-      createdAt: DateTime.now(),
-      likeCount: 0,
-      commentCount: 0,
-      latitude: latitude,
-      longitude: longitude,
-      city: city,
-      country: country,
-      category: category,
-    );
-
-    await ref.set(post.toMap());
-    await incrementContentCount(authorId);
+    // For production integrity, use server time and let trusted backend
+    // (Cloud Functions/Admin) maintain counter fields.
+    await ref.set({
+      'authorId': authorId,
+      'authorName': authorName,
+      'authorProfileImage': authorProfileImage,
+      'title': title,
+      'body': body,
+      'scope': scope,
+      'mediaUrl': mediaUrl,
+      'mediaType': mediaType,
+      'createdAt': FieldValue.serverTimestamp(),
+      'likeCount': 0,
+      'commentCount': 0,
+      'latitude': latitude,
+      'longitude': longitude,
+      'city': city,
+      'country': country,
+      'category': category,
+      'thumbnailUrl': thumbnailUrl,
+    });
     return ref.id;
   }
 
@@ -255,20 +288,13 @@ class FirestoreService {
 
     await _db.runTransaction((transaction) async {
       final likeDoc = await transaction.get(likeRef);
-      final postDoc = await transaction.get(postRef);
-
-      if (!postDoc.exists) return;
-
-      int currentLikes = postDoc.data()?['likeCount'] ?? 0;
 
       if (likeDoc.exists) {
         // Unlike
         transaction.delete(likeRef);
-        transaction.update(postRef, {'likeCount': currentLikes > 0 ? currentLikes - 1 : 0});
       } else {
         // Like
         transaction.set(likeRef, {'createdAt': FieldValue.serverTimestamp()});
-        transaction.update(postRef, {'likeCount': currentLikes + 1});
       }
     }).catchError((e) {
       if (kDebugMode) print("Like Error: $e");
@@ -284,21 +310,14 @@ class FirestoreService {
 
     await _db.runTransaction((transaction) async {
       final likeDoc = await transaction.get(likeRef);
-      final postDoc = await transaction.get(postRef);
-
-      if (!postDoc.exists) return;
-
-      int currentLikes = postDoc.data()?['likeCount'] ?? 0;
       final bool alreadyLiked = likeDoc.exists;
 
       if (shouldLike && !alreadyLiked) {
         // Create Like
         transaction.set(likeRef, {'createdAt': FieldValue.serverTimestamp()});
-        transaction.update(postRef, {'likeCount': currentLikes + 1});
       } else if (!shouldLike && alreadyLiked) {
         // Delete Like
         transaction.delete(likeRef);
-        transaction.update(postRef, {'likeCount': currentLikes > 0 ? currentLikes - 1 : 0});
       }
       // If state matches desired (e.g. shouldLike=true and alreadyLiked=true), do nothing.
     }).catchError((e) {
@@ -328,17 +347,8 @@ class FirestoreService {
       final followingDoc = await transaction.get(followingRef);
       if (followingDoc.exists) return; // Already following
 
-      // Read target user doc first (Must read before any writes)
-      final targetDoc = await transaction.get(targetUserRef);
-
       transaction.set(followingRef, {'createdAt': FieldValue.serverTimestamp()});
       transaction.set(followersRef, {'createdAt': FieldValue.serverTimestamp()});
-
-      // Update subscribers count
-      if (targetDoc.exists) {
-         int subscribers = targetDoc.data()?['subscribers'] ?? 0;
-         transaction.update(targetUserRef, {'subscribers': subscribers + 1});
-      }
     }).catchError((e, stack) {
       if (kDebugMode) {
         print("Follow Error: $e");
@@ -360,17 +370,8 @@ class FirestoreService {
       final followingDoc = await transaction.get(followingRef);
       if (!followingDoc.exists) return; // Not following
 
-      // Read target user doc first (Must read before any writes)
-      final targetDoc = await transaction.get(targetUserRef);
-
       transaction.delete(followingRef);
       transaction.delete(followersRef);
-
-       // Update subscribers count
-      if (targetDoc.exists) {
-         int subscribers = targetDoc.data()?['subscribers'] ?? 0;
-         transaction.update(targetUserRef, {'subscribers': subscribers > 0 ? subscribers - 1 : 0});
-      }
     }).catchError((e, stack) {
       if (kDebugMode) {
         print("Unfollow Error: $e");
@@ -439,9 +440,6 @@ class FirestoreService {
     final commentsRef = postRef.collection('comments');
 
     await _db.runTransaction((transaction) async {
-      final postDoc = await transaction.get(postRef);
-      if (!postDoc.exists) return;
-
       // Add comment
       final newCommentRef = commentsRef.doc();
       transaction.set(newCommentRef, {
@@ -452,10 +450,6 @@ class FirestoreService {
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
       });
-
-      // Update count
-      int currentComments = postDoc.data()?['commentCount'] ?? 0;
-      transaction.update(postRef, {'commentCount': currentComments + 1});
     }).catchError((e) {
       if (kDebugMode) print("Add Comment Error: $e");
        // Force the friendly message because 99% of errors here are permissions

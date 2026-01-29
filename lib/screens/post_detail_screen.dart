@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../services/auth_service.dart';
+import '../utils/proxy_helper.dart';
 
 import '../models/post.dart';
 import '../models/comment.dart';
@@ -57,11 +58,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 children: [
                   ListTile(
                     leading: CircleAvatar(
-                      child: Text(
-                        post.authorName.isNotEmpty
-                            ? post.authorName[0].toUpperCase()
-                            : '?',
-                      ),
+                      backgroundImage: post.authorProfileImage != null
+                          ? NetworkImage(ProxyHelper.getUrl(post.authorProfileImage!))
+                          : null,
+                      child: post.authorProfileImage == null
+                          ? Text(
+                              post.authorName.isNotEmpty
+                                  ? post.authorName[0].toUpperCase()
+                                  : '?',
+                            )
+                          : null,
                     ),
                     title: Text(post.authorName),
                     subtitle: Text(post.scope.toUpperCase()),
@@ -95,8 +101,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               ],
                             )
                           : Image.network(
-                              post.mediaUrl!,
+                              ProxyHelper.getUrl(post.mediaUrl!),
                               fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Center(child: Icon(Icons.broken_image, color: Colors.grey));
+                              },
                             ),
                     ),
                   Padding(
@@ -194,8 +203,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       aspectRatio: 4 / 3,
                                       child: item.mediaUrl != null
                                           ? Image.network(
-                                              item.mediaUrl!,
+                                              ProxyHelper.getUrl(item.mediaUrl!),
                                               fit: BoxFit.cover,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return Container(color: Colors.grey.shade200);
+                                              },
                                             )
                                           : Container(
                                               color: Colors.grey.shade200,
@@ -273,7 +285,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               leading: CircleAvatar(
                 radius: 18,
                 backgroundImage: comment.authorProfileImage != null 
-                    ? NetworkImage(comment.authorProfileImage!) 
+                    ? NetworkImage(ProxyHelper.getUrl(comment.authorProfileImage!)) 
                     : null,
                 child: comment.authorProfileImage == null 
                     ? Text(comment.authorName[0].toUpperCase())
@@ -340,11 +352,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                    
                    // Fetch simple profile info or just use User object
                    // Ideally we get profile from Firestore, but for speed using Auth
+                   String? authorProfileImage = user.photoURL;
+                   if (authorProfileImage == null) {
+                      final profile = await FirestoreService.getUserProfile(user.uid);
+                      authorProfileImage = profile?.profileImageUrl;
+                   }
+
                    await FirestoreService.addComment(
                      postId: widget.post.id,
                      authorId: user.uid,
                      authorName: user.displayName ?? "User",
-                     authorProfileImage: user.photoURL,
+                     authorProfileImage: authorProfileImage,
                      text: text,
                    );
                 }

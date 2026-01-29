@@ -7,9 +7,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../widgets/primary_button.dart';
 import '../../models/signup_data.dart';
 import '../../services/auth_service.dart';
-import '../../services/supabase_service.dart';
+import '../../services/media_upload_service.dart';
 import '../../services/firestore_service.dart';
-import '../verify_email_screen.dart';
+import '../home_screen.dart';
 
 class SignupProfileScreen extends StatefulWidget {
   final SignupData data;
@@ -88,54 +88,87 @@ class _SignupProfileScreenState extends State<SignupProfileScreen> {
     );
   }
 
+  Future<void> _handleAuthSuccess(UserCredential result) async {
+    if (widget.data.username != null) {
+      await AuthService.updateProfile(displayName: widget.data.username);
+    }
+
+    String? imageUrl;
+    if (_profileImageBytes != null && result.user != null) {
+      imageUrl = await MediaUploadService.uploadProfileImage(
+        userId: result.user!.uid,
+        data: _profileImageBytes!,
+        fileExtension: _profileImageExtension ?? 'jpg',
+      );
+      widget.data.profileImagePath = imageUrl;
+      // CRITICAL FIX: Update Firebase Auth Profile so new posts catch this URL immediately
+      await AuthService.updateProfile(photoURL: imageUrl);
+    }
+
+    if (result.user != null) {
+      await FirestoreService.createUserProfile(
+        user: result.user!,
+        data: widget.data,
+        profileImageUrl: imageUrl,
+      );
+    }
+
+    if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+    }
+  }
+
   Future<void> _createAccount() async {
     try {
-      UserCredential? result = await AuthService.signUpWithEmail(
-        widget.data.email!,
-        widget.data.password!,
-      );
+      UserCredential? result;
+      try {
+        result = await AuthService.signUpWithEmail(
+          widget.data.email!,
+          widget.data.password!,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use') {
+          // User exists, try signing in
+          try {
+            result = await AuthService.signInWithEmail(
+              widget.data.email!,
+              widget.data.password!,
+            );
+          } catch (signInError) {
+             ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Account exists but login failed: ${signInError.toString()}')),
+            );
+            return;
+          }
+        } else {
+          rethrow;
+        }
+      }
 
       if (result != null) {
-        if (widget.data.username != null) {
-          await AuthService.updateProfile(displayName: widget.data.username);
-        }
-
-        String? imageUrl;
-        if (_profileImageBytes != null && result.user != null) {
-          imageUrl = await SupabaseService.uploadProfileImage(
-            userId: result.user!.uid,
-            data: _profileImageBytes!,
-            fileExtension: _profileImageExtension ?? 'jpg',
-          );
-          widget.data.profileImagePath = imageUrl;
-        }
-
-        if (result.user != null) {
-          await FirestoreService.createUserProfile(
-            user: result.user!,
-            data: widget.data,
-            profileImageUrl: imageUrl,
-          );
-        }
-
-        // Send verification email
-        // Handled in VerifyEmailScreen
-        
-        if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const VerifyEmailScreen()),
-            );
-        }
+        await _handleAuthSuccess(result);
       } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to create account or sign in')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to create account')),
+           SnackBar(content: Text('Error: ${e.toString()}')),
         );
       }
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

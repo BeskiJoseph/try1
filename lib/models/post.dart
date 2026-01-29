@@ -6,6 +6,7 @@ class Post {
   final String authorName;
   final String title;
   final String body;
+  final String? authorProfileImage;
   final String scope;
   final String? mediaUrl;
   final String mediaType;
@@ -17,6 +18,8 @@ class Post {
   final String? city;
   final String? country;
   final String category;
+
+  final String? thumbnailUrl;
 
   Post({
     required this.id,
@@ -35,6 +38,8 @@ class Post {
     this.city,
     this.country,
     this.category = 'General',
+    this.thumbnailUrl,
+    this.authorProfileImage,
   });
 
   factory Post.fromMap(String id, Map<String, dynamic> data) {
@@ -66,6 +71,8 @@ class Post {
       city: data['city'] as String?,
       country: data['country'] as String?,
       category: data['category'] as String? ?? 'General',
+      authorProfileImage: data['authorProfileImage'] as String?,
+      thumbnailUrl: data['thumbnailUrl'] as String?,
     );
   }
 
@@ -86,6 +93,8 @@ class Post {
       'city': city,
       'country': country,
       'category': category,
+      'authorProfileImage': authorProfileImage,
+      'thumbnailUrl': thumbnailUrl,
     };
   }
 }

@@ -4,13 +4,20 @@ import '../../widgets/input_field.dart';
 import '../../widgets/primary_button.dart';
 
 import 'signup_username.dart';
+import '../../services/otp_service.dart';
+import 'signup_otp.dart';
 
-class SignupEmailScreen extends StatelessWidget {
+class SignupEmailScreen extends StatefulWidget {
   final SignupData data;
-  SignupEmailScreen({super.key, required this.data});
+  const SignupEmailScreen({super.key, required this.data});
 
+  @override
+  State<SignupEmailScreen> createState() => _SignupEmailScreenState();
+}
+
+class _SignupEmailScreenState extends State<SignupEmailScreen> {
   final emailController = TextEditingController();
-  final passwordController = TextEditingController();
+  bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
@@ -21,31 +28,42 @@ class SignupEmailScreen extends StatelessWidget {
         child: Column(
           children: [
             InputField(hint: "Email", controller: emailController),
-            const SizedBox(height: 12),
-            InputField(
-              hint: "Password",
-              controller: passwordController,
-              obscure: true,
-            ),
             const Spacer(),
             PrimaryButton(
-              text: "Next",
-              onTap: () {
-                data.email = emailController.text;
-                data.password = passwordController.text;
-                debugPrint(
-      "EMAIL: ${data.email}\n"
-      "PASSWORD: ${data.password}\n"
-      "LAT: ${data.latitude?.toStringAsFixed(6)}\n"
-      "LNG: ${data.longitude?.toStringAsFixed(6)}"
-    );
+              text: _isLoading ? "Sending..." : "Next",
+              enabled: !_isLoading,
+              onTap: () async {
+                if (emailController.text.isEmpty ||
+                    !emailController.text.contains('@')) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Please enter a valid email')),
+                  );
+                  return;
+                }
 
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SignupUsernameScreen(data: data),
-                  ),
-                );
+                setState(() => _isLoading = true);
+
+                try {
+                  await OtpService.sendOtp(emailController.text.trim());
+                  
+                  if (!context.mounted) return;
+
+                  widget.data.email = emailController.text.trim();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SignupOtpScreen(data: widget.data),
+                    ),
+                  );
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.toString().replaceAll("Exception: ", ""))),
+                  );
+                } finally {
+                  if (context.mounted) {
+                    setState(() => _isLoading = false);
+                  }
+                }
               },
             ),
           ],

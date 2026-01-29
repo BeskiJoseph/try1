@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../services/auth_service.dart';
 import 'welcome_screen.dart';
 import 'verify_email_screen.dart';
+import '../services/firestore_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -116,6 +117,11 @@ class _LoginScreenState extends State<LoginScreen> {
       UserCredential? result = await AuthService.signInWithGoogle();
 
       if (result != null) {
+        // Sync Google User Data to Firestore
+        if (result.user != null) {
+           await FirestoreService.syncGoogleUser(result.user!);
+        }
+
         // Google accounts usually come verified, but good to check or enforce if policy requires
         await result.user?.reload();
         final user = FirebaseAuth.instance.currentUser;
