@@ -5,8 +5,8 @@ const bcrypt = require('bcryptjs');
 
 // User provided SendGrid API Key
 // TODO: For production security, move this to environment variables:
-// firebase functions:config:set sendgrid.key="***REMOVED***"
-const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY || "***REMOVED***";
+// firebase functions:config:set sendgrid.key="SG.YOUR_API_KEY"
+const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 
 if (SENDGRID_API_KEY) {
     sgMail.setApiKey(SENDGRID_API_KEY);

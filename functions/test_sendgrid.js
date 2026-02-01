@@ -2,7 +2,7 @@
 const sgMail = require('@sendgrid/mail');
 
 // User provided API key
-const API_KEY = '***REMOVED***';
+const API_KEY = 'YOUR_SENDGRID_API_KEY';
 
 sgMail.setApiKey(API_KEY);
 
